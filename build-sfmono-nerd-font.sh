@@ -8,26 +8,6 @@ FONT_PATCHER_ZIP="$SCRIPT_DIR/vendor/FontPatcher.zip"
 PATCHER="$FONT_PATCHER_DIR/font-patcher"
 OUTPUT_DIR="$SCRIPT_DIR/dist"
 
-collect_fonts_from_path() {
-  local path="$1"
-
-  if [[ -d "$path" ]]; then
-    while IFS= read -r -d '' font; do
-      fonts+=("$font")
-    done < <(find "$path" -type f \( -iname 'SF-Mono*.otf' -o -iname 'SF-Mono*.ttf' -o -iname 'SFNSMono*.ttf' \) -print0 | sort -z)
-  else
-    case "$path" in
-      *.otf|*.OTF|*.ttf|*.TTF)
-        fonts+=("$path")
-        ;;
-      *)
-        echo "Error: source file must be .otf or .ttf: $path" >&2
-        exit 1
-        ;;
-    esac
-  fi
-}
-
 detect_sf_mono_fonts() {
   local source="/System/Applications/Utilities/Terminal.app/Contents/Resources/Fonts"
 
@@ -37,17 +17,22 @@ detect_sf_mono_fonts() {
   fi
 
   echo "Using SF Mono source: $source"
-  collect_fonts_from_path "$source"
+  while IFS= read -r -d '' font; do
+    fonts+=("$font")
+  done < <(find "$source" -type f \( -iname 'SF-Mono*.otf' -o -iname 'SF-Mono*.ttf' -o -iname 'SFNSMono*.ttf' \) -print0 | sort -z)
 }
 
-while [[ $# -gt 0 ]]; do
-  case "$1" in
-    *)
-      echo "Unknown argument: $1" >&2
-      exit 2
-      ;;
-  esac
-done
+fonts=()
+if [[ $# -gt 0 ]]; then
+  echo "Error: this script does not accept arguments." >&2
+  exit 2
+fi
+detect_sf_mono_fonts
+
+if [[ ${#fonts[@]} -eq 0 ]]; then
+  echo "Error: no SF Mono .otf or .ttf files found in the default Terminal.app font directory." >&2
+  exit 1
+fi
 
 if ! command -v fontforge >/dev/null 2>&1; then
   echo "Error: fontforge is not installed or not in PATH." >&2
@@ -79,14 +64,6 @@ if [[ ! -f "$PATCHER" ]]; then
 fi
 
 mkdir -p "$OUTPUT_DIR"
-
-fonts=()
-detect_sf_mono_fonts
-
-if [[ ${#fonts[@]} -eq 0 ]]; then
-  echo "Error: no SF Mono .otf or .ttf files found in the default Terminal.app font directory." >&2
-  exit 1
-fi
 
 echo "Patching ${#fonts[@]} font(s) into: $OUTPUT_DIR"
 
